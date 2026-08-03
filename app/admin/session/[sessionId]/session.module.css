@@ -1,0 +1,82 @@
+.controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 2rem;
+  background: linear-gradient(135deg, #1a1a1a 0%, #2a2a2a 100%);
+  border: 1px solid #333;
+  border-radius: 8px;
+  margin: 2rem;
+  gap: 2rem;
+}
+
+.status {
+  display: flex;
+  gap: 2rem;
+  flex: 1;
+}
+
+.statusItem {
+  font-size: 0.9rem;
+  color: #ddd;
+}
+
+.controlButtons {
+  display: flex;
+  gap: 1rem;
+}
+
+.tablesContainer {
+  padding: 0 2rem 2rem 2rem;
+}
+
+.carSection {
+  margin-bottom: 3rem;
+}
+
+.carTitle {
+  font-size: 1.3rem;
+  color: #c0001e;
+  margin: 0 0 1rem 0;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid #333;
+}
+
+.newLap {
+  animation: highlightNew 0.5s ease-out;
+}
+
+@keyframes highlightNew {
+  0% {
+    background: rgba(76, 175, 80, 0.3);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+.totalTime {
+  font-weight: 600;
+  color: #c0001e;
+}
+
+@media (max-width: 1024px) {
+  .controls {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .status {
+    flex-direction: column;
+    width: 100%;
+    gap: 0.5rem;
+  }
+
+  .controlButtons {
+    width: 100%;
+  }
+
+  .controlButtons button {
+    flex: 1;
+  }
+}
