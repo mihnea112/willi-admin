@@ -261,6 +261,74 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           });
         });
 
+        // Parse ENTRY/EVENT LIST from SFTP to get driver names for ALL cars (including competitors)
+        try {
+          const raceDir = race.director.endsWith('/') ? race.director.slice(0, -1) : race.director;
+          const raceDirFiles = await listSFTPDirectory(raceDir);
+          // Entry list files are inside session folders, not the race dir
+          let allFiles = [...raceDirFiles];
+          const firstSessionDir = raceDirFiles.find(f => f.type === 'directory');
+          if (firstSessionDir) {
+            try {
+              const sessionFiles = await listSFTPDirectory(firstSessionDir.path || `${raceDir}/${firstSessionDir.name}`);
+              allFiles.push(...sessionFiles);
+            } catch { /* ignore */ }
+          }
+          const entryListFiles = allFiles
+            .filter(f => f.type === 'file' && f.name.toUpperCase().startsWith('ENTRY_LIST'))
+            .sort((a, b) => {
+              const vA = a.name.match(/_V_(\d+)\./i);
+              const vB = b.name.match(/_V_(\d+)\./i);
+              return (vA ? parseInt(vA[1]) : 0) - (vB ? parseInt(vB[1]) : 0);
+            });
+
+          const latestEntryList = entryListFiles.length > 0 ? entryListFiles[entryListFiles.length - 1] : null;
+          if (latestEntryList) {
+            console.log(`Parsing entry list: ${latestEntryList.name}`);
+            const entryContent = await getFileContent(latestEntryList.path) as Buffer;
+            let entryXml: string;
+
+            if (latestEntryList.name.toLowerCase().endsWith('.zip')) {
+              const zip = await JSZip.loadAsync(entryContent);
+              const xmlFiles = Object.keys(zip.files).filter(f => f.toLowerCase().endsWith('.xml'));
+              if (xmlFiles.length > 0) {
+                entryXml = await zip.files[xmlFiles[0]].async('string');
+              } else {
+                entryXml = '';
+              }
+            } else {
+              entryXml = entryContent.toString('utf-8');
+            }
+
+            if (entryXml) {
+              const entryParsed = await parseStringPromise(entryXml);
+              const entries = entryParsed?.FILE?.ENTR || [];
+              const entryList = Array.isArray(entries) ? entries : [entries];
+
+              for (const entry of entryList) {
+                const bib = String(entry.Bib?.[0] || '');
+                if (!bib) continue;
+
+                // Only add if not already in carDriverMap (don't override our DB data)
+                if (!carDriverMap.has(bib)) {
+                  const d1First = entry.Driver1?.[0]?.First?.[0] || '';
+                  const d1Last = entry.Driver1?.[0]?.Last?.[0] || '';
+                  const d2First = entry.Driver2?.[0]?.First?.[0] || '';
+                  const d2Last = entry.Driver2?.[0]?.Last?.[0] || '';
+
+                  carDriverMap.set(bib, {
+                    driver_1: (d1First && d1Last) ? `${d1First} ${d1Last}` : d1First || d1Last || null,
+                    driver_2: (d2First && d2Last) ? `${d2First} ${d2Last}` : d2First || d2Last || null,
+                  });
+                }
+              }
+              console.log(`Entry list loaded: ${entryList.length} entries, carDriverMap now has ${carDriverMap.size} cars`);
+            }
+          }
+        } catch (entryErr) {
+          console.error('Failed to parse entry list (non-fatal):', entryErr);
+        }
+
         const sessionDir = `${race.director}${race.director.endsWith('/') ? '' : '/'}${session.session_name}`;
         const sftpFiles = await listSFTPDirectory(sessionDir);
 

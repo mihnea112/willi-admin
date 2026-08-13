@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import styles from '../../../admin.module.css';
 
 interface ComparisonData {
   car_number: string;
@@ -15,6 +14,8 @@ interface ComparisonData {
   best_sector_2: number | null;
   best_sector_3: number | null;
   best_speed: number | null;
+  full_laps?: any[];
+  incomplete_laps?: any[];
 }
 
 export default function AnalysisPage() {
@@ -31,417 +32,296 @@ export default function AnalysisPage() {
 
   const importCompetitorCars = async () => {
     try {
-      setSyncing(true);
-      setError(null);
-
-      console.log('[import] Starting import of cars 1,3,8,44');
-
-      // Clear processed files cache so we re-scan all files for new cars
-      console.log('[import] Clearing processed files cache to re-scan all files');
-      const clearRes = await fetch(
-        `/api/sessions/${sessionId}/clear-processed-files`,
-        { method: 'POST' }
-      );
-      if (clearRes.ok) {
-        console.log('[import] Processed files cache cleared');
-      }
-
-      // Create competitor cars if they don't exist
+      setSyncing(true); setError(null);
+      await fetch(`/api/sessions/${sessionId}/clear-processed-files`, { method: 'POST' });
       const competitorCars = ['1', '3', '8', '44'];
-      console.log('[import] Creating cars:', competitorCars);
-
       const createRes = await fetch('/api/cars/create-from-sftp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ car_numbers: competitorCars }),
       });
+      if (!createRes.ok) throw new Error((await createRes.json()).error || 'Failed to create cars');
 
-      console.log('[import] Create cars response status:', createRes.status);
+      fetch(`/api/sessions/${sessionId}/lap-times-from-sftp?mode=all-cars`, { method: 'POST' });
 
-      if (!createRes.ok) {
-        const errorData = await createRes.json();
-        throw new Error(errorData.error || 'Failed to create cars');
-      }
-
-      const createData = await createRes.json();
-      console.log('[import] Cars created:', createData);
-
-      // Trigger SFTP sync with all-cars mode
-      console.log('[import] Starting SFTP sync with all-cars mode');
-
-      // Start sync (it runs asynchronously in background)
-      const syncPromise = fetch(
-        `/api/sessions/${sessionId}/lap-times-from-sftp?mode=all-cars`,
-        { method: 'POST' }
-      );
-
-      // Poll progress until sync completes
-      let lastFilesProcessed = 0;
-      let stallCount = 0;
-      const startTime = Date.now();
-      const maxWaitTime = 5 * 60 * 1000; // 5 minutes max
-
-      while (Date.now() - startTime < maxWaitTime) {
+      let lastFiles = 0, stall = 0;
+      const start = Date.now();
+      while (Date.now() - start < 5 * 60 * 1000) {
         const progressRes = await fetch(`/api/sessions/${sessionId}/sync-progress`);
         if (progressRes.ok) {
           const progress = await progressRes.json();
-          console.log(`[import] Progress: ${progress.filesProcessed} files, ${progress.totalLaps} laps`);
-
-          // Check if progress stopped changing (sync likely complete)
-          if (progress.filesProcessed === lastFilesProcessed) {
-            stallCount++;
-            if (stallCount >= 3) {
-              console.log('[import] Sync complete (no progress change)');
-              break;
-            }
-          } else {
-            stallCount = 0;
-            lastFilesProcessed = progress.filesProcessed;
-          }
+          if (progress.filesProcessed === lastFiles) { stall++; if (stall >= 3) break; }
+          else { stall = 0; lastFiles = progress.filesProcessed; }
         }
-
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        await new Promise(r => setTimeout(r, 1000));
       }
-
-      console.log('[import] Refreshing analysis with new data');
-      // Show all cars after importing
       await fetchAnalysis('310,1,3,8,44');
-
-      setError(null);
-    } catch (err) {
-      const errorMsg = err instanceof Error ? err.message : 'Failed to import competitor cars';
-      console.error('[import] Error:', errorMsg);
-      setError(errorMsg);
-    } finally {
-      setSyncing(false);
-    }
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to import'); }
+    finally { setSyncing(false); }
   };
 
   const fetchAnalysis = async (carList: string = '310,1,3,8,44') => {
     try {
       setLoading(true);
-      const [lapResponse, driverResponse] = await Promise.all([
+      const [lapRes, driverRes] = await Promise.all([
         fetch(`/api/analysis/lap-comparison?session_id=${sessionId}&cars=${carList}`),
-        fetch(`/api/analysis/driver-performance?session_id=${sessionId}`)
+        fetch(`/api/analysis/driver-performance?session_id=${sessionId}`),
       ]);
-
-      if (!lapResponse.ok) throw new Error('Failed to fetch lap analysis');
-
-      const lapResult = await lapResponse.json();
-      const driverResult = driverResponse.ok ? await driverResponse.json() : null;
-
-      setData(lapResult);
-      setDriverData(driverResult);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load analysis');
-    } finally {
-      setLoading(false);
-    }
+      if (!lapRes.ok) throw new Error('Failed to fetch analysis');
+      setData(await lapRes.json());
+      setDriverData(driverRes.ok ? await driverRes.json() : null);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to load analysis'); }
+    finally { setLoading(false); }
   };
 
-  useEffect(() => {
-    fetchAnalysis();
-  }, [sessionId]);
+  useEffect(() => { fetchAnalysis(); }, [sessionId]);
 
-  const formatTime = (seconds?: number | null) => {
-    if (!seconds) return '-';
-    const minutes = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${minutes}:${secs.toFixed(3).padStart(6, '0')}`;
+  const fmt = (seconds?: number | null) => {
+    if (!seconds) return '—';
+    const m = Math.floor(seconds / 60);
+    const sec = seconds % 60;
+    return `${m}:${sec.toFixed(3).padStart(6, '0')}`;
   };
 
-  const formatTotal = (seconds?: number | null) => {
-    if (!seconds || seconds <= 0) return '-';
-    const minutes = Math.floor(seconds / 60);
-    const remainingSecs = seconds % 60;
-    const wholeSecs = Math.floor(remainingSecs);
-    const milliseconds = Math.round((remainingSecs - wholeSecs) * 1000);
-    return `${minutes}:${wholeSecs.toString().padStart(2, '0')}:${milliseconds.toString().padStart(3, '0')}`;
+  const fmtGap = (gap?: number | null) => {
+    if (gap === null || gap === undefined) return '—';
+    return `${gap > 0 ? '+' : ''}${gap.toFixed(3)}s`;
   };
 
-  const formatGap = (gap?: number | null) => {
-    if (gap === null || gap === undefined) return '-';
-    const sign = gap > 0 ? '+' : '';
-    return `${sign}${gap.toFixed(3)}s`;
-  };
-
-  if (loading) {
-    return (
-      <div className={styles.container}>
-        <div style={{ padding: '2rem', textAlign: 'center', color: '#999' }}>
-          Loading analysis...
-        </div>
+  if (loading) return <div className="loading-state">Loading analysis...</div>;
+  if (error || !data) return (
+    <div style={{ minHeight: '100vh', background: 'var(--bg-root)', display: 'flex', flexDirection: 'column' }}>
+      <div className="topbar">
+        <button onClick={() => router.back()} className="btn btn-sm">← Back</button>
+        <span className="topbar-brand" style={{ fontSize: 'var(--text-md)' }}>Analysis</span>
       </div>
-    );
-  }
-
-  if (error || !data) {
-    return (
-      <div className={styles.container}>
-        <div style={{ padding: '2rem', textAlign: 'center', color: '#ff6b6b' }}>
-          {error || 'No data available'}
-        </div>
-      </div>
-    );
-  }
+      <div className="empty-state" style={{ color: 'var(--status-danger)' }}>{error || 'No data'}</div>
+    </div>
+  );
 
   return (
-    <div className={styles.container}>
-      <div className={styles.header}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <button
-            onClick={() => router.back()}
-            className={styles.button}
-            style={{ padding: '0.5rem 1rem', fontSize: '0.9rem' }}
-          >
-            ← Back
-          </button>
-          <h1 style={{ margin: 0 }}>Performance Analysis</h1>
-          <button
-            onClick={importCompetitorCars}
-            disabled={syncing}
-            className={`${styles.button} ${styles.primaryButton}`}
-            style={{ padding: '0.5rem 1rem', fontSize: '0.9rem', marginLeft: 'auto' }}
-          >
-            {syncing ? '⏳ Importing...' : '🔄 Import Cars 1,3,8,44'}
+    <div style={{ minHeight: '100vh', background: 'var(--bg-root)', display: 'flex', flexDirection: 'column' }}>
+      {/* Top bar */}
+      <div className="topbar">
+        <button onClick={() => router.back()} className="btn btn-sm">← Back</button>
+        <span className="topbar-brand" style={{ fontSize: 'var(--text-md)' }}>Performance Analysis</span>
+        <div className="topbar-right">
+          <button onClick={importCompetitorCars} disabled={syncing} className="btn btn-sm">
+            {syncing ? 'Importing...' : 'Import Competitors'}
           </button>
         </div>
       </div>
 
-      {/* View Mode Tabs */}
-      <div style={{ padding: '1rem 2rem 0 2rem', display: 'flex', gap: '1rem', borderBottom: '1px solid #333' }}>
-        <button
-          onClick={() => setViewMode('laps')}
-          style={{
-            padding: '0.75rem 1.5rem',
-            backgroundColor: viewMode === 'laps' ? '#c0001e' : 'transparent',
-            color: viewMode === 'laps' ? '#fff' : '#999',
-            border: 'none',
-            cursor: 'pointer',
-            fontSize: '1rem',
-            borderRadius: '4px 4px 0 0',
-            transition: 'all 0.2s ease',
-          }}
-        >
-          📊 Lap Comparison
-        </button>
-        <button
-          onClick={() => setViewMode('drivers')}
-          style={{
-            padding: '0.75rem 1.5rem',
-            backgroundColor: viewMode === 'drivers' ? '#c0001e' : 'transparent',
-            color: viewMode === 'drivers' ? '#fff' : '#999',
-            border: 'none',
-            cursor: 'pointer',
-            fontSize: '1rem',
-            borderRadius: '4px 4px 0 0',
-            transition: 'all 0.2s ease',
-          }}
-        >
-          👤 Driver Performance
-        </button>
+      {/* View tabs */}
+      <div style={{ display: 'flex', gap: 'var(--space-1)', padding: '0 var(--space-6)', background: 'var(--bg-surface)', borderBottom: '1px solid var(--border-subtle)' }}>
+        {(['laps', 'drivers'] as const).map(mode => (
+          <button key={mode} onClick={() => setViewMode(mode)} style={{
+            fontFamily: 'var(--font-ui)', fontSize: 'var(--text-sm)', fontWeight: 500,
+            color: viewMode === mode ? 'var(--accent)' : 'var(--text-tertiary)',
+            background: 'none', border: 'none', padding: 'var(--space-3) var(--space-4)',
+            cursor: 'pointer', borderBottom: viewMode === mode ? '2px solid var(--accent)' : '2px solid transparent',
+            marginBottom: -1,
+          }}>
+            {mode === 'laps' ? 'Lap Comparison' : 'Driver Performance'}
+          </button>
+        ))}
       </div>
 
-      <div style={{ padding: '2rem' }}>
+      <div className="page-content">
         {viewMode === 'laps' ? (
           <>
-            {/* Lap Comparison View */}
-            {/* Summary Table */}
-            <div style={{ marginBottom: '2rem' }}>
-              <h2 style={{ color: '#c0001e', marginTop: 0 }}>Comparison Summary</h2>
-          <div style={{ overflowX: 'auto' }}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th>Car</th>
-                  <th>Fastest Lap</th>
-                  <th>Lap #</th>
-                  <th>Average</th>
-                  <th>Laps</th>
-                  <th>Gap to #310</th>
-                  <th>Best S1</th>
-                  <th>Best S2</th>
-                  <th>Best S3</th>
-                  <th>Top Speed</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.sorted?.map((car: ComparisonData) => (
-                  <tr key={car.car_number}>
-                    <td style={{ fontWeight: 'bold', color: car.car_number === '310' ? '#c0001e' : '#fff' }}>
-                      #{car.car_number}
-                    </td>
-                    <td>{formatTime(car.fastest_lap_time)}</td>
-                    <td>{car.fastest_lap || '-'}</td>
-                    <td>{formatTime(car.average_lap_time)}</td>
-                    <td>{car.lap_count}</td>
-                    <td style={{ color: car.gap_to_310 ? (car.gap_to_310 > 0 ? '#ff6b6b' : '#6dff6d') : '#999' }}>
-                      {formatGap(car.gap_to_310)}
-                    </td>
-                    <td>{formatTime(car.best_sector_1)}</td>
-                    <td>{formatTime(car.best_sector_2)}</td>
-                    <td>{formatTime(car.best_sector_3)}</td>
-                    <td>{car.best_speed?.toFixed(1) || '-'} km/h</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+            {/* Summary */}
+            <div style={{ marginBottom: 'var(--space-6)' }}>
+              <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 700, marginTop: 0, marginBottom: 'var(--space-4)' }}>
+                Comparison Summary
+              </h2>
+              <div style={{ overflow: 'auto', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
+                <table className="timing-table">
+                  <thead>
+                    <tr>
+                      <th>Car</th>
+                      <th className="right">Fastest</th>
+                      <th className="right">Lap #</th>
+                      <th className="right">Average</th>
+                      <th className="right">Laps</th>
+                      <th className="right">Gap to #310</th>
+                      <th className="right">Best S1</th>
+                      <th className="right">Best S2</th>
+                      <th className="right">Best S3</th>
+                      <th className="right">Top Speed</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.sorted?.map((car: ComparisonData) => (
+                      <tr key={car.car_number}>
+                        <td style={{ fontWeight: 700, color: car.car_number === '310' ? 'var(--accent)' : 'var(--text-primary)' }}>
+                          #{car.car_number}
+                        </td>
+                        <td className="right" style={{ fontWeight: 600 }}>{fmt(car.fastest_lap_time)}</td>
+                        <td className="right t-neutral">{car.fastest_lap || '—'}</td>
+                        <td className="right">{fmt(car.average_lap_time)}</td>
+                        <td className="right t-neutral">{car.lap_count}</td>
+                        <td className={`right ${car.gap_to_310 ? (car.gap_to_310 > 0 ? 'gap-positive' : 'gap-negative') : 't-neutral'}`}>
+                          {fmtGap(car.gap_to_310)}
+                        </td>
+                        <td className="right">{fmt(car.best_sector_1)}</td>
+                        <td className="right">{fmt(car.best_sector_2)}</td>
+                        <td className="right">{fmt(car.best_sector_3)}</td>
+                        <td className="right">{car.best_speed?.toFixed(1) || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
 
-        {/* Detailed Lap Times */}
-        <div>
-          <h2 style={{ color: '#c0001e', marginTop: 0 }}>Detailed Lap Times</h2>
-          {data.sorted?.map((car: any) => (
-            <div key={car.car_number} style={{ marginBottom: '2rem', padding: '1rem', backgroundColor: '#111', borderRadius: '6px', border: '1px solid #333' }}>
-              <h3 style={{ margin: '0 0 1rem 0', color: car.car_number === '310' ? '#c0001e' : '#999' }}>
-                Car #{car.car_number}
-              </h3>
-
-              {/* Full Laps Section */}
-              {car.full_laps?.length > 0 ? (
-                <div style={{ marginBottom: '1.5rem' }}>
-                  <h4 style={{ margin: '0 0 0.5rem 0', fontSize: '0.95rem', color: '#6dff6d' }}>
-                    ✓ Full Laps ({car.full_laps.length})
-                  </h4>
-                  <div style={{ overflowX: 'auto' }}>
-                    <table className={styles.table} style={{ fontSize: '0.9rem' }}>
-                      <thead>
-                        <tr>
-                          <th>Lap</th>
-                          <th>S1</th>
-                          <th>S2</th>
-                          <th>S3</th>
-                          <th>Total</th>
-                          <th>Gap to Best</th>
-                          <th>Driver</th>
-                          <th>Tire</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {car.full_laps.map((lap: any) => {
-                          const gapToBest = lap.total ? lap.total - (car.fastest_lap_time || 0) : 0;
-                          return (
-                            <tr key={lap.lap_number}>
-                              <td>{lap.lap_number}</td>
-                              <td>{formatTime(lap.s1_seconds)}</td>
-                              <td>{formatTime(lap.s2_seconds)}</td>
-                              <td>{formatTime(lap.s3_seconds)}</td>
-                              <td style={{ fontWeight: gapToBest < 0.1 ? 'bold' : 'normal', color: gapToBest < 0.1 ? '#6dff6d' : '#fff' }}>
-                                {formatTime(lap.total)}
-                              </td>
-                              <td style={{ color: gapToBest < 0.1 ? '#6dff6d' : gapToBest < 0.5 ? '#ffeb3b' : '#ff6b6b' }}>
-                                {gapToBest > 0 ? '+' : ''}{gapToBest.toFixed(3)}s
-                              </td>
-                              <td style={{ fontSize: '0.85rem', color: '#999' }}>{lap.driver_name || '-'}</td>
-                              <td style={{ fontSize: '0.85rem', color: '#999' }}>{lap.tire_set_id ? 'Set' : '-'}</td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+            {/* Detailed per-car */}
+            <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 700, marginBottom: 'var(--space-4)' }}>
+              Detailed Lap Times
+            </h2>
+            {data.sorted?.map((car: any) => (
+              <div key={car.car_number} className="panel" style={{ marginBottom: 'var(--space-4)' }}>
+                <div className="panel-header">
+                  <h3 className="panel-title" style={{ color: car.car_number === '310' ? 'var(--accent)' : 'var(--text-primary)' }}>
+                    #{car.car_number}
+                  </h3>
                 </div>
-              ) : null}
 
-              {/* Incomplete Laps Section */}
-              {car.incomplete_laps?.length > 0 ? (
-                <div>
-                  <h4 style={{ margin: '0 0 0.5rem 0', fontSize: '0.95rem', color: '#ffeb3b' }}>
-                    ⚠ Incomplete Laps ({car.incomplete_laps.length})
-                  </h4>
-                  <div style={{ overflowX: 'auto' }}>
-                    <table className={styles.table} style={{ fontSize: '0.9rem', opacity: 0.7 }}>
-                      <thead>
-                        <tr>
-                          <th>Lap</th>
-                          <th>S1</th>
-                          <th>S2</th>
-                          <th>S3</th>
-                          <th>Total</th>
-                          <th>Missing</th>
-                          <th>Driver</th>
-                          <th>Tire</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {car.incomplete_laps.map((lap: any) => (
-                          <tr key={lap.lap_number} style={{ opacity: 0.6 }}>
-                            <td>{lap.lap_number}</td>
-                            <td>{formatTime(lap.s1_seconds)}</td>
-                            <td>{formatTime(lap.s2_seconds)}</td>
-                            <td>{formatTime(lap.s3_seconds)}</td>
-                            <td>{formatTime(lap.total)}</td>
-                            <td style={{ color: '#ff6b6b' }}>{lap.missing_sectors?.join(', ') || '-'}</td>
-                            <td style={{ fontSize: '0.85rem', color: '#999' }}>{lap.driver_name || '-'}</td>
-                            <td style={{ fontSize: '0.85rem', color: '#999' }}>{lap.tire_set_id ? 'Set' : '-'}</td>
+                {car.full_laps?.length > 0 && (
+                  <div style={{ padding: 'var(--space-3) var(--space-4)' }}>
+                    <div className="label" style={{ marginBottom: 'var(--space-2)', color: 'var(--timing-session-best)' }}>
+                      Full Laps ({car.full_laps.length})
+                    </div>
+                    <div style={{ overflow: 'auto' }}>
+                      <table className="timing-table">
+                        <thead>
+                          <tr>
+                            <th>Lap</th>
+                            <th className="right">S1</th>
+                            <th className="right">S2</th>
+                            <th className="right">S3</th>
+                            <th className="right">Total</th>
+                            <th className="right">Gap to Best</th>
+                            <th>Driver</th>
+                            <th>Tyre</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          {car.full_laps.map((lap: any) => {
+                            const gap = lap.total ? lap.total - (car.fastest_lap_time || 0) : 0;
+                            return (
+                              <tr key={lap.lap_number}>
+                                <td style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>{lap.lap_number}</td>
+                                <td className="right">{fmt(lap.s1_seconds)}</td>
+                                <td className="right">{fmt(lap.s2_seconds)}</td>
+                                <td className="right">{fmt(lap.s3_seconds)}</td>
+                                <td className={`right ${gap < 0.1 ? 't-best' : ''}`} style={{ fontWeight: gap < 0.1 ? 700 : 400 }}>
+                                  {fmt(lap.total)}
+                                </td>
+                                <td className={`right ${gap < 0.1 ? 't-best' : gap < 0.5 ? 't-improve' : 't-slower'}`}>
+                                  {gap > 0 ? '+' : ''}{gap.toFixed(3)}s
+                                </td>
+                                <td className="t-neutral">{lap.driver_name || '—'}</td>
+                                <td className="t-neutral">{lap.tire_set_id ? 'Set' : '—'}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
-                </div>
-              ) : null}
+                )}
 
-              {car.full_laps?.length === 0 && car.incomplete_laps?.length === 0 ? (
-                <div style={{ color: '#666' }}>No lap data</div>
-              ) : null}
-            </div>
-          ))}
-            </div>
+                {car.incomplete_laps?.length > 0 && (
+                  <div style={{ padding: 'var(--space-3) var(--space-4)', borderTop: '1px solid var(--border-subtle)', opacity: 0.6 }}>
+                    <div className="label" style={{ marginBottom: 'var(--space-2)', color: 'var(--timing-improve)' }}>
+                      Incomplete Laps ({car.incomplete_laps.length})
+                    </div>
+                    <div style={{ overflow: 'auto' }}>
+                      <table className="timing-table">
+                        <thead>
+                          <tr>
+                            <th>Lap</th>
+                            <th className="right">S1</th>
+                            <th className="right">S2</th>
+                            <th className="right">S3</th>
+                            <th className="right">Total</th>
+                            <th>Missing</th>
+                            <th>Driver</th>
+                            <th>Tyre</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {car.incomplete_laps.map((lap: any) => (
+                            <tr key={lap.lap_number}>
+                              <td style={{ color: 'var(--text-secondary)' }}>{lap.lap_number}</td>
+                              <td className="right">{fmt(lap.s1_seconds)}</td>
+                              <td className="right">{fmt(lap.s2_seconds)}</td>
+                              <td className="right">{fmt(lap.s3_seconds)}</td>
+                              <td className="right">{fmt(lap.total)}</td>
+                              <td style={{ color: 'var(--status-danger)' }}>{lap.missing_sectors?.join(', ') || '—'}</td>
+                              <td className="t-neutral">{lap.driver_name || '—'}</td>
+                              <td className="t-neutral">{lap.tire_set_id ? 'Set' : '—'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                {!car.full_laps?.length && !car.incomplete_laps?.length && (
+                  <div className="panel-body" style={{ color: 'var(--text-disabled)' }}>No lap data</div>
+                )}
+              </div>
+            ))}
           </>
         ) : (
           <>
-            {/* Driver Performance View */}
-            <div>
-              <h2 style={{ color: '#c0001e', marginTop: 0 }}>Driver Performance (Car #310)</h2>
-              {driverData?.drivers && driverData.drivers.length > 0 ? (
-                <div style={{ overflowX: 'auto' }}>
-                  <table className={styles.table}>
-                    <thead>
-                      <tr>
-                        <th>Driver</th>
-                        <th>Best S1</th>
-                        <th>Best S2</th>
-                        <th>Best S3</th>
-                        <th>Theoretical Best</th>
-                        <th>Laps</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {driverData.drivers.map((driver: any) => {
-                        const theoreticalBest = (driver.best_s1 || 0) + (driver.best_s2 || 0) + (driver.best_s3 || 0);
-                        return (
-                          <tr key={driver.driver_name}>
-                            <td style={{ fontWeight: 'bold', color: '#c0001e' }}>{driver.driver_name}</td>
-                            <td>
-                              {formatTime(driver.best_s1)}
-                              {driver.best_s1_lap && <span style={{ color: '#999', fontSize: '0.85rem' }}> (Lap {driver.best_s1_lap})</span>}
-                            </td>
-                            <td>
-                              {formatTime(driver.best_s2)}
-                              {driver.best_s2_lap && <span style={{ color: '#999', fontSize: '0.85rem' }}> (Lap {driver.best_s2_lap})</span>}
-                            </td>
-                            <td>
-                              {formatTime(driver.best_s3)}
-                              {driver.best_s3_lap && <span style={{ color: '#999', fontSize: '0.85rem' }}> (Lap {driver.best_s3_lap})</span>}
-                            </td>
-                            <td style={{ fontWeight: 'bold', color: '#6dff6d' }}>
-                              {formatTime(theoreticalBest)}
-                            </td>
-                            <td style={{ color: '#999' }}>{driver.lap_count}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <div style={{ color: '#666', padding: '2rem' }}>
-                  No driver data available for this session
-                </div>
-              )}
-            </div>
+            <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 700, marginTop: 0, marginBottom: 'var(--space-4)' }}>
+              Driver Performance — Car #310
+            </h2>
+            {driverData?.drivers?.length > 0 ? (
+              <div style={{ overflow: 'auto', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
+                <table className="timing-table">
+                  <thead>
+                    <tr>
+                      <th>Driver</th>
+                      <th className="right">Best S1</th>
+                      <th className="right">Best S2</th>
+                      <th className="right">Best S3</th>
+                      <th className="right">Theoretical Best</th>
+                      <th className="right">Laps</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {driverData.drivers.map((driver: any) => {
+                      const theoretical = (driver.best_s1 || 0) + (driver.best_s2 || 0) + (driver.best_s3 || 0);
+                      return (
+                        <tr key={driver.driver_name}>
+                          <td style={{ fontWeight: 600, color: 'var(--accent)' }}>{driver.driver_name}</td>
+                          <td className="right">
+                            {fmt(driver.best_s1)}
+                            {driver.best_s1_lap && <span className="t-neutral" style={{ fontSize: 'var(--text-xs)', marginLeft: 4 }}>L{driver.best_s1_lap}</span>}
+                          </td>
+                          <td className="right">
+                            {fmt(driver.best_s2)}
+                            {driver.best_s2_lap && <span className="t-neutral" style={{ fontSize: 'var(--text-xs)', marginLeft: 4 }}>L{driver.best_s2_lap}</span>}
+                          </td>
+                          <td className="right">
+                            {fmt(driver.best_s3)}
+                            {driver.best_s3_lap && <span className="t-neutral" style={{ fontSize: 'var(--text-xs)', marginLeft: 4 }}>L{driver.best_s3_lap}</span>}
+                          </td>
+                          <td className="right t-best" style={{ fontWeight: 700 }}>{fmt(theoretical)}</td>
+                          <td className="right t-neutral">{driver.lap_count}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="empty-state">No driver data available</div>
+            )}
           </>
         )}
       </div>

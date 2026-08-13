@@ -31,7 +31,7 @@ export default function LoginPage() {
   if (loading) {
     return (
       <div className={styles.container}>
-        <div className={styles.spinner}>Loading...</div>
+        <div className={styles.spinner}>LOADING...</div>
       </div>
     );
   }
@@ -39,8 +39,16 @@ export default function LoginPage() {
   return (
     <div className={styles.container}>
       <div className={styles.card}>
-        <h1 className={styles.title}>Racing Admin</h1>
-        <p className={styles.subtitle}>Sign in to your account</p>
+        <h1 className={styles.brand}>
+          WILLI<span>.</span>
+        </h1>
+        <p className={styles.subtitle}>Timing &amp; Management</p>
+
+        <div className={styles.decoration}>
+          <div className={styles.decoration_line} style={{ width: 40, height: 1, background: 'var(--border-default)' }} />
+          <div className={styles.decoration_dot} style={{ width: 4, height: 4, borderRadius: '50%', background: 'var(--accent)' }} />
+          <div className={styles.decoration_line} style={{ width: 40, height: 1, background: 'var(--border-default)' }} />
+        </div>
 
         {error && <div className={styles.error}>{error}</div>}
 
@@ -51,7 +59,7 @@ export default function LoginPage() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="your@email.com"
+              placeholder="engineer@team.com"
               className={styles.input}
               required
               disabled={isLoading}
@@ -76,15 +84,15 @@ export default function LoginPage() {
             className={styles.button}
             disabled={isLoading}
           >
-            {isLoading ? 'Signing in...' : 'Sign In'}
+            {isLoading ? 'Connecting...' : 'Sign In'}
           </button>
         </form>
 
         <div className={styles.footer}>
           <p>
-            Don't have an account?{' '}
+            No account?{' '}
             <a href="/register" className={styles.link}>
-              Register here
+              Register
             </a>
           </p>
         </div>

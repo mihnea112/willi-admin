@@ -13,6 +13,7 @@ export interface Race {
   director: string | null; // SFTP directory path
   track_length_km: number | null;
   estimated_fuel_consumption_per_lap: number | null;
+  estimated_lap_time_seconds: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -26,6 +27,9 @@ export interface Session {
   estimated_fuel_consumption_per_lap: number;
   start_time: string | null;
   end_time: string | null;
+  scheduled_start: string | null;
+  scheduled_end: string | null;
+  delay_minutes: number;
   created_at: string;
   updated_at: string;
 }

@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Willi Admin",
-  description: "Willi Motorsport Data Collection",
+  title: "WILLI — Timing & Management",
+  description: "Motorsport timing, fuel, and tyre management",
 };
 
 export default function RootLayout({

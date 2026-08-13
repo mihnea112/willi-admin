@@ -1,0 +1,284 @@
+/* ---- Event Settings Shell ---- */
+.shell {
+  min-height: 100vh;
+  background: var(--bg-root);
+  display: flex;
+  flex-direction: column;
+}
+
+.content {
+  max-width: 960px;
+  margin: 0 auto;
+  width: 100%;
+  padding: var(--space-5) var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+/* ---- Panel ---- */
+.panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.panelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.panelTitle {
+  font-size: var(--text-md);
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.panelSubtitle {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  margin-top: 2px;
+}
+
+.panelBody {
+  padding: var(--space-5);
+}
+
+/* ---- Lap time input ---- */
+.lapTimeRow {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.lapTimeInput {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+}
+
+.lapTimeInput input {
+  width: 56px;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-root);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  text-align: center;
+}
+
+.lapTimeInput input.seconds {
+  width: 72px;
+}
+
+.lapTimeInput input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.lapTimeInput span {
+  color: var(--text-disabled);
+  font-weight: 600;
+}
+
+/* ---- Upload zone ---- */
+.uploadZone {
+  border: 2px dashed var(--border-default);
+  border-radius: var(--radius-md);
+  padding: var(--space-6);
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.15s;
+  position: relative;
+}
+
+.uploadZone:hover,
+.uploadZone.dragOver {
+  border-color: var(--accent);
+  background: var(--accent-muted);
+}
+
+.uploadZone input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.uploadIcon {
+  font-size: var(--text-3xl);
+  margin-bottom: var(--space-2);
+}
+
+.uploadLabel {
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.uploadHint {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  margin-top: var(--space-1);
+}
+
+/* ---- Schedule table ---- */
+.scheduleTable {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.scheduleTable th {
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.scheduleTable td {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+
+.scheduleTable tr:last-child td {
+  border-bottom: none;
+}
+
+.scheduleTable input[type="time"],
+.scheduleTable input[type="number"],
+.scheduleTable input[type="date"] {
+  padding: var(--space-1) var(--space-2);
+  background: var(--bg-root);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.scheduleTable input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.scheduleTable select {
+  padding: var(--space-1) var(--space-2);
+  background: var(--bg-root);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+/* ---- Delay badge ---- */
+.delayBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.delayBadge.hasDelay {
+  background: rgba(251, 191, 36, 0.15);
+  color: var(--status-warning);
+}
+
+.delayBadge.onTime {
+  color: var(--text-disabled);
+}
+
+/* ---- Session row matched indicator ---- */
+.matchIndicator {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: var(--space-2);
+}
+
+.matchIndicator.linked {
+  background: var(--flag-green);
+}
+
+.matchIndicator.unlinked {
+  background: var(--status-warning);
+}
+
+/* ---- Parsed sessions preview ---- */
+.parsedPreview {
+  margin-top: var(--space-4);
+}
+
+.parsedItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--text-sm);
+}
+
+.parsedItem:last-child {
+  border-bottom: none;
+}
+
+.parsedTime {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--accent);
+  min-width: 110px;
+}
+
+.parsedName {
+  flex: 1;
+  color: var(--text-primary);
+}
+
+.parsedDate {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+/* ---- Responsive ---- */
+@media (max-width: 768px) {
+  .content {
+    padding: var(--space-4);
+  }
+
+  .panelBody {
+    padding: var(--space-4);
+  }
+
+  .lapTimeRow {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .scheduleTable {
+    font-size: var(--text-xs);
+  }
+}

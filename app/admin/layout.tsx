@@ -13,34 +13,17 @@ export default function AdminLayout({
   const { user, loading } = useAuth();
   const [isMounted, setIsMounted] = useState(false);
 
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
+  useEffect(() => { setIsMounted(true); }, []);
 
   useEffect(() => {
-    if (isMounted && !loading && !user) {
-      router.push('/login');
-    }
+    if (isMounted && !loading && !user) router.push('/login');
   }, [user, loading, isMounted, router]);
 
   if (!isMounted || loading) {
-    return (
-      <div style={{
-        display: 'flex',
-        justifyContent: 'center',
-        alignItems: 'center',
-        minHeight: '100vh',
-        backgroundColor: '#0a0a0a',
-        color: '#999',
-      }}>
-        Loading...
-      </div>
-    );
+    return <div className="loading-state">WILLI.</div>;
   }
 
-  if (!user) {
-    return null;
-  }
+  if (!user) return null;
 
   return <>{children}</>;
 }
