@@ -470,7 +470,7 @@ export default function SessionDetailsPage() {
       const now = Date.now();
       const delay = (sessionSchedule.delay_minutes || 0) * 60000;
       const start = sessionSchedule.scheduled_start ? new Date(sessionSchedule.scheduled_start).getTime() + delay : null;
-      const end = new Date(sessionSchedule.scheduled_end).getTime() + delay + (redFlagPauseSeconds * 1000);
+      const end = new Date(sessionSchedule.scheduled_end!).getTime() + delay + (redFlagPauseSeconds * 1000);
 
       let status: 'before' | 'live' | 'ended' | 'red-flag';
       let remaining: number;
