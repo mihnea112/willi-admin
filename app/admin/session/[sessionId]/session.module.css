@@ -402,6 +402,12 @@
   color: var(--text-primary) !important;
 }
 
+/* ---- Tire change highlight ---- */
+.tireChangeRow {
+  border-top: 2px solid var(--accent);
+  border-bottom: 2px solid var(--accent);
+}
+
 /* ---- New lap flash ---- */
 .newLap {
   animation: lapFlash 0.4s ease-out;

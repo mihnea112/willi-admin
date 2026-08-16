@@ -729,8 +729,11 @@ export default function SessionDetailsPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {laps.map(lap => (
-                          <tr key={lap.id} className={s.newLap}>
+                        {laps.map((lap, lapIdx) => {
+                          const prevTire = lapIdx > 0 ? laps[lapIdx - 1].tire_set_id : null;
+                          const tireChanged = lapIdx > 0 && lap.tire_set_id && prevTire && lap.tire_set_id !== prevTire;
+                          return (
+                          <tr key={lap.id} className={`${s.newLap} ${tireChanged ? s.tireChangeRow : ''}`}>
                             <td style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>{lap.lap_number}</td>
                             <td>
                               <select value={lap.driver_name || ''} onChange={e => updateLapTime(lap.id, 'driver_name', e.target.value || null)} className={s.inlineSelect}>
@@ -796,7 +799,7 @@ export default function SessionDetailsPage() {
                               )}
                             </td>
                           </tr>
-                        ))}
+                        );})}
                       </tbody>
                     </table>
                   </div>
