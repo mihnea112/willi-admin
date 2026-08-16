@@ -624,7 +624,7 @@ export default function SessionDetailsPage() {
               const entryDrivers = entryListDrivers.get(carNumber);
               const d1 = car?.driver_1_name || entryDrivers?.driver_1 || null;
               const d2 = car?.driver_2_name || entryDrivers?.driver_2 || null;
-              const drivers = [d1, d2].filter(Boolean);
+              const drivers = [d1, d2].filter((d): d is string => Boolean(d));
 
               return (
                 <div key={carNumber} className={s.carSection}>
