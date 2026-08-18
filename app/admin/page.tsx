@@ -603,7 +603,6 @@ export default function AdminPage() {
                   <th>Event</th>
                   <th>Compound</th>
                   <th>Condition</th>
-                  <th className="right">Laps</th>
                   <th className="right">Mileage</th>
                   <th></th>
                 </tr>
@@ -633,8 +632,12 @@ export default function AdminPage() {
                         {tire.compound}
                       </span>
                     </td>
-                    <td style={{ color: 'var(--text-secondary)' }}>{tire.condition}</td>
-                    <td className="right">{tire.total_laps_used || 0}</td>
+                    {(() => {
+                      const km = tire.total_mileage_km || 0;
+                      const condition = km === 0 ? 'new' : km < 20 ? 'good' : km < 50 ? 'used' : km < 150 ? 'worn' : 'end-of-life';
+                      const conditionColor = km === 0 ? 'var(--flag-green)' : km < 20 ? 'var(--flag-green)' : km < 50 ? 'var(--status-warning)' : km < 150 ? 'var(--timing-slower)' : 'var(--status-danger)';
+                      return <td style={{ color: conditionColor }}>{condition}</td>;
+                    })()}
                     <td className="right" style={{ fontFamily: 'var(--font-mono)' }}>
                       {(tire.total_mileage_km || 0).toFixed(1)} km
                     </td>

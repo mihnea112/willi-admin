@@ -8,8 +8,12 @@ interface ComparisonData {
   fastest_lap: number | null;
   fastest_lap_time: number | null;
   average_lap_time: number | null;
+  average_lap_count: number;
   lap_count: number;
   gap_to_310: number | null;
+  gap_s1_to_310: number | null;
+  gap_s2_to_310: number | null;
+  gap_s3_to_310: number | null;
   best_sector_1: number | null;
   best_sector_2: number | null;
   best_sector_3: number | null;
@@ -91,7 +95,7 @@ export default function AnalysisPage() {
   if (error || !data) return (
     <div style={{ minHeight: '100vh', background: 'var(--bg-root)', display: 'flex', flexDirection: 'column' }}>
       <div className="topbar">
-        <button onClick={() => router.back()} className="btn btn-sm">← Back</button>
+        <button onClick={() => router.push('/admin')} className="btn btn-sm">Home</button>
         <span className="topbar-brand" style={{ fontSize: 'var(--text-md)' }}>Analysis</span>
       </div>
       <div className="empty-state" style={{ color: 'var(--status-danger)' }}>{error || 'No data'}</div>
@@ -102,7 +106,7 @@ export default function AnalysisPage() {
     <div style={{ minHeight: '100vh', background: 'var(--bg-root)', display: 'flex', flexDirection: 'column' }}>
       {/* Top bar */}
       <div className="topbar">
-        <button onClick={() => router.back()} className="btn btn-sm">← Back</button>
+        <button onClick={() => router.push('/admin')} className="btn btn-sm">Home</button>
         <span className="topbar-brand" style={{ fontSize: 'var(--text-md)' }}>Performance Analysis</span>
         <div className="topbar-right">
           <button onClick={importCompetitorCars} disabled={syncing} className="btn btn-sm">
@@ -145,8 +149,11 @@ export default function AnalysisPage() {
                       <th className="right">Laps</th>
                       <th className="right">Gap to #310</th>
                       <th className="right">Best S1</th>
+                      <th className="right">Δ S1</th>
                       <th className="right">Best S2</th>
+                      <th className="right">Δ S2</th>
                       <th className="right">Best S3</th>
+                      <th className="right">Δ S3</th>
                       <th className="right">Top Speed</th>
                     </tr>
                   </thead>
@@ -158,14 +165,28 @@ export default function AnalysisPage() {
                         </td>
                         <td className="right" style={{ fontWeight: 600 }}>{fmt(car.fastest_lap_time)}</td>
                         <td className="right t-neutral">{car.fastest_lap || '—'}</td>
-                        <td className="right">{fmt(car.average_lap_time)}</td>
+                        <td className="right">
+                          {fmt(car.average_lap_time)}
+                          {car.average_lap_count < car.lap_count && (
+                            <span className="t-neutral" style={{ fontSize: 'var(--text-xs)', marginLeft: 4 }}>({car.average_lap_count})</span>
+                          )}
+                        </td>
                         <td className="right t-neutral">{car.lap_count}</td>
-                        <td className={`right ${car.gap_to_310 ? (car.gap_to_310 > 0 ? 'gap-positive' : 'gap-negative') : 't-neutral'}`}>
+                        <td className={`right ${car.gap_to_310 === null || car.gap_to_310 === 0 ? 't-neutral' : car.gap_to_310 < 0 ? 't-best' : car.gap_to_310 < 0.5 ? 't-improve' : 't-slower'}`}>
                           {fmtGap(car.gap_to_310)}
                         </td>
                         <td className="right">{fmt(car.best_sector_1)}</td>
+                        <td className={`right ${car.gap_s1_to_310 === null || car.gap_s1_to_310 === 0 ? 't-neutral' : car.gap_s1_to_310 < 0 ? 't-best' : car.gap_s1_to_310 < 0.2 ? 't-improve' : 't-slower'}`} style={{ fontSize: 'var(--text-xs)' }}>
+                          {fmtGap(car.gap_s1_to_310)}
+                        </td>
                         <td className="right">{fmt(car.best_sector_2)}</td>
+                        <td className={`right ${car.gap_s2_to_310 === null || car.gap_s2_to_310 === 0 ? 't-neutral' : car.gap_s2_to_310 < 0 ? 't-best' : car.gap_s2_to_310 < 0.2 ? 't-improve' : 't-slower'}`} style={{ fontSize: 'var(--text-xs)' }}>
+                          {fmtGap(car.gap_s2_to_310)}
+                        </td>
                         <td className="right">{fmt(car.best_sector_3)}</td>
+                        <td className={`right ${car.gap_s3_to_310 === null || car.gap_s3_to_310 === 0 ? 't-neutral' : car.gap_s3_to_310 < 0 ? 't-best' : car.gap_s3_to_310 < 0.2 ? 't-improve' : 't-slower'}`} style={{ fontSize: 'var(--text-xs)' }}>
+                          {fmtGap(car.gap_s3_to_310)}
+                        </td>
                         <td className="right">{car.best_speed?.toFixed(1) || '—'}</td>
                       </tr>
                     ))}

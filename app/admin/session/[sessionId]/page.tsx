@@ -22,6 +22,13 @@ interface LapTime {
   comment?: string | null;
   session_id?: string;
   imported_at: string;
+  pit_in_seconds?: number | null;
+  pit_out_seconds?: number | null;
+}
+
+interface Outing {
+  index: number;
+  laps: LapTime[];
 }
 
 interface RaceControlMessage {
@@ -90,6 +97,9 @@ export default function SessionDetailsPage() {
     estimated_lap_time_seconds: number | null;
   }>({ scheduled_start: null, scheduled_end: null, delay_minutes: 0, estimated_lap_time_seconds: null });
   const [countdown, setCountdown] = useState<{ remaining: number; status: 'before' | 'live' | 'ended' | 'red-flag'; estLaps: number | null } | null>(null);
+
+  // Sibling sessions for navbar
+  const [siblingSessions, setSiblingSessions] = useState<{ id: string; session_name: string }[]>([]);
 
   // Entry list driver map (from SFTP) — covers all cars including competitors
   const [entryListDrivers, setEntryListDrivers] = useState<Map<string, { driver_1: string | null; driver_2: string | null }>>(new Map());
@@ -367,7 +377,17 @@ export default function SessionDetailsPage() {
     fetch(`/api/sessions?id=${sessionId}`).then(r => r.json()).then(async (data) => {
       const sess = data?.[0];
       if (sess?.session_name) setSessionName(sess.session_name);
-      if (sess?.race_id) setRaceId(sess.race_id);
+      if (sess?.race_id) {
+        setRaceId(sess.race_id);
+        // Fetch sibling sessions
+        try {
+          const sibRes = await fetch(`/api/sessions?race_id=${sess.race_id}`);
+          if (sibRes.ok) {
+            const sibData = await sibRes.json();
+            setSiblingSessions(Array.isArray(sibData) ? sibData.map((s: any) => ({ id: s.id, session_name: s.session_name })) : []);
+          }
+        } catch { /* ignore */ }
+      }
       fetchCars(sess?.race_id);
 
       // Fetch schedule data + race lap time + entry list
@@ -516,14 +536,51 @@ export default function SessionDetailsPage() {
 
   const fuelColor = (level: number) => level < 3 ? 'fuel-gauge-critical' : level < 8 ? 'fuel-gauge-low' : 'fuel-gauge-ok';
 
+  // Group laps into outings: an outing starts at a pit-out lap and ends at a pit-in lap
+  const groupIntoOutings = (laps: LapTime[]): Outing[] => {
+    if (laps.length === 0) return [];
+    const outings: Outing[] = [];
+    let currentLaps: LapTime[] = [];
+    let outingIndex = 1;
+
+    for (const lap of laps) {
+      // A pit-out on this lap means we start a new outing
+      if (lap.pit_out_seconds != null && currentLaps.length > 0) {
+        outings.push({ index: outingIndex++, laps: currentLaps });
+        currentLaps = [];
+      }
+      currentLaps.push(lap);
+    }
+
+    // Push the last outing
+    if (currentLaps.length > 0) {
+      outings.push({ index: outingIndex, laps: currentLaps });
+    }
+
+    return outings;
+  };
+
   return (
     <div className={s.shell}>
       {/* Top bar */}
       <div className="topbar">
-        <button onClick={() => router.back()} className="btn btn-sm">← Back</button>
-        <span className="topbar-brand" style={{ fontSize: 'var(--text-md)' }}>
-          {sessionName || 'Session'}
-        </span>
+        <button onClick={() => router.push('/admin')} className="btn btn-sm">Home</button>
+        <div className={s.sessionNav}>
+          {siblingSessions.map(sib => (
+            <button
+              key={sib.id}
+              onClick={() => { if (sib.id !== sessionId) router.push(`/admin/session/${sib.id}`); }}
+              className={`${s.sessionNavItem} ${sib.id === sessionId ? s.sessionNavActive : ''}`}
+            >
+              {sib.session_name}
+            </button>
+          ))}
+          {siblingSessions.length === 0 && (
+            <span className="topbar-brand" style={{ fontSize: 'var(--text-md)' }}>
+              {sessionName || 'Session'}
+            </span>
+          )}
+        </div>
         {isPolling && !isSyncing && <div className="live-dot" />}
         {isSyncing && (
           <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)', color: 'var(--status-warning)' }}>
@@ -645,18 +702,22 @@ export default function SessionDetailsPage() {
                       {/* Tire strip */}
                       {carTireSets.length > 0 && (
                         <div className={s.tireStrip}>
-                          {carTireSets.map(ts => (
+                          {carTireSets.map(ts => {
+                            const km = ts.total_mileage_km || 0;
+                            const condition = km === 0 ? 'new' : km < 20 ? 'good' : km < 50 ? 'used' : km < 150 ? 'worn' : 'end-of-life';
+                            const conditionColor = km === 0 ? 'var(--flag-green)' : km < 20 ? 'var(--flag-green)' : km < 50 ? 'var(--status-warning)' : km < 150 ? 'var(--timing-slower)' : 'var(--status-danger)';
+                            return (
                             <div key={ts.id} className={s.tireChip}>
                               <div className={s.tireChipHeader}>
                                 <span className={s.tireChipSet}>SET {ts.set_number}</span>
                                 <span className={`tag ${ts.compound === 'slick' ? 'tag-slick' : 'tag-wet'}`}>{ts.compound}</span>
                               </div>
                               <div className={s.tireChipMileage}>
-                                <strong>{(ts.total_mileage_km || 0).toFixed(1)}</strong> km
+                                <strong>{km.toFixed(1)}</strong> km
                               </div>
-                              <div className={s.tireChipCondition}>{ts.condition || 'unknown'}</div>
+                              <div className={s.tireChipCondition} style={{ color: conditionColor }}>{condition}</div>
                             </div>
-                          ))}
+                          );})}
                         </div>
                       )}
                     </div>
@@ -688,28 +749,27 @@ export default function SessionDetailsPage() {
                     )}
                   </div>
 
-                  {/* Fuel inputs */}
-                  <div className={s.fuelRow}>
-                    <div className={s.fuelField}>
-                      <label>Starting Fuel (L)</label>
-                      <input type="number" value={startingFuel[carNumber] ?? ''}
-                        onChange={e => { const v = parseFloat(e.target.value) || 0; setStartingFuel(prev => ({ ...prev, [carNumber]: v })); saveStartingFuel(carNumber, v); }}
-                        placeholder="0" />
-                    </div>
-                    <div className={s.fuelField}>
-                      <label>Fuel / Lap (L)</label>
-                      <input type="number" step="0.1" value={fuelConsumptionPerCar[carNumber] ?? ''}
-                        onChange={e => { const v = e.target.value ? parseFloat(e.target.value) : null; setFuelConsumptionPerCar(prev => ({ ...prev, [carNumber]: v })); if (v !== null) saveCarFuelConsumption(carNumber, v); }}
-                        placeholder="Session default" />
-                      <div className={s.fuelHint}>
-                        {fuelConsumptionPerCar[carNumber] != null
-                          ? `Custom: ${(fuelConsumptionPerCar[carNumber] as number).toFixed(2)} L/lap`
-                          : 'Using session default'}
+                  {/* Fuel status bar */}
+                  {(() => {
+                    const fuelLaps = fuelData[carNumber]?.laps;
+                    const lastLapFuel = fuelLaps?.length > 0 ? fuelLaps[fuelLaps.length - 1]?.fuel_in_car ?? 0 : (startingFuel[carNumber] ?? 0);
+                    const maxFuel = 120;
+                    const pct = Math.max(0, Math.min(100, (lastLapFuel / maxFuel) * 100));
+                    const barColor = lastLapFuel < 10 ? 'var(--status-danger)' : lastLapFuel < 25 ? 'var(--status-warning)' : 'var(--flag-green)';
+                    return (
+                      <div className={s.fuelStatusBar}>
+                        <div className={s.fuelStatusLabel}>
+                          <span>FUEL</span>
+                          <span className={s.fuelStatusValue} style={{ color: barColor }}>{lastLapFuel.toFixed(1)} L</span>
+                        </div>
+                        <div className={s.fuelStatusTrack}>
+                          <div className={s.fuelStatusFill} style={{ width: `${pct}%`, background: barColor }} />
+                        </div>
                       </div>
-                    </div>
-                  </div>
+                    );
+                  })()}
 
-                  {/* Timing table */}
+                  {/* Timing table grouped by outings */}
                   <div className={s.tableWrap}>
                     <table className="timing-table">
                       <thead>
@@ -729,76 +789,155 @@ export default function SessionDetailsPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {laps.map((lap, lapIdx) => {
-                          const prevTire = lapIdx > 0 ? laps[lapIdx - 1].tire_set_id : null;
-                          const tireChanged = lapIdx > 0 && lap.tire_set_id && prevTire && lap.tire_set_id !== prevTire;
+                        {groupIntoOutings(laps).map((outing) => {
+                          const outingLapCount = outing.laps.length;
+                          const hasPitIn = outing.laps[outingLapCount - 1]?.pit_in_seconds != null;
+                          const hasPitOut = outing.laps[0]?.pit_out_seconds != null;
                           return (
-                          <tr key={lap.id} className={`${s.newLap} ${tireChanged ? s.tireChangeRow : ''}`}>
-                            <td style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>{lap.lap_number}</td>
-                            <td>
-                              <select value={lap.driver_name || ''} onChange={e => updateLapTime(lap.id, 'driver_name', e.target.value || null)} className={s.inlineSelect}>
-                                <option value="">—</option>
-                                {drivers.map(d => <option key={d} value={d}>{d}</option>)}
-                              </select>
-                            </td>
-                            <td>
-                              {(() => {
-                                const selected = carTireSets.find(ts => ts.id === lap.tire_set_id);
-                                return (
-                                  <select value={lap.tire_set_id || ''} onChange={e => updateLapTime(lap.id, 'tire_set_id', e.target.value || null)}
-                                    className={s.inlineSelect}
-                                    style={{ color: selected?.compound === 'slick' ? '#f87171' : selected?.compound === 'wet' ? '#60a5fa' : undefined }}>
-                                    <option value="">—</option>
-                                    {carTireSets.map(ts => <option key={ts.id} value={ts.id}>{ts.set_number} ({ts.compound})</option>)}
-                                  </select>
-                                );
-                              })()}
-                            </td>
-                            <td className="right" style={{ position: 'relative' }}>
-                              {(() => {
-                                const lapFuel = fuelData[carNumber]?.laps?.find((f: any) => f.lap_number === lap.lap_number);
-                                const fuelInCar = lapFuel?.fuel_in_car ?? 0;
-                                return (
-                                  <div className="fuel-gauge">
-                                    <span className={fuelColor(fuelInCar)}>{fuelInCar.toFixed(1)}</span>
-                                    <button onClick={() => setShowFuelForm(showFuelForm === `${carNumber}-${lap.lap_number}` ? null : `${carNumber}-${lap.lap_number}`)}
-                                      className="btn btn-sm" style={{ padding: '0 4px', fontSize: 'var(--text-xs)', lineHeight: 1, minWidth: 0 }}>+</button>
-                                    {showFuelForm === `${carNumber}-${lap.lap_number}` && (
-                                      <div className={s.fuelPopover}>
-                                        <input type="number" placeholder="L" defaultValue="0" id={`fuel-${carNumber}-${lap.lap_number}`} />
-                                        <button onClick={() => {
-                                          const input = document.getElementById(`fuel-${carNumber}-${lap.lap_number}`) as HTMLInputElement;
-                                          const v = parseFloat(input.value);
-                                          if (v > 0) addFuelAtLap(carNumber, lap.lap_number, v);
-                                        }} className="btn btn-primary btn-sm">Add</button>
+                          <React.Fragment key={`outing-${outing.index}`}>
+                            {/* Pit stop row between outings (outing 2+) */}
+                            {outing.index > 1 && (
+                              <tr className={s.pitStopRow}>
+                                <td colSpan={12}>
+                                  <div className={s.pitStopContent}>
+                                    <span className={s.pitStopLabel}>🔧 PIT STOP</span>
+                                    <div className={s.pitStopControls}>
+                                      <div className={s.pitStopField}>
+                                        <label>Fuel Added (L)</label>
+                                        <div className={s.pitStopInputRow}>
+                                          <input type="number" placeholder="0" id={`pit-fuel-${carNumber}-${outing.index}`}
+                                            defaultValue="" />
+                                          <button onClick={() => {
+                                            const input = document.getElementById(`pit-fuel-${carNumber}-${outing.index}`) as HTMLInputElement;
+                                            const v = parseFloat(input.value);
+                                            if (v > 0) {
+                                              // Add fuel at the pit-in lap (last lap of previous outing)
+                                              const pitInLap = outing.laps[0].lap_number;
+                                              addFuelAtLap(carNumber, pitInLap, v);
+                                            }
+                                          }} className="btn btn-primary btn-sm">Add</button>
+                                        </div>
                                       </div>
-                                    )}
+                                      <div className={s.pitStopField}>
+                                        <label>Tyres</label>
+                                        {(() => {
+                                          const firstLap = outing.laps[0];
+                                          const selected = carTireSets.find(ts => ts.id === firstLap?.tire_set_id);
+                                          return (
+                                            <select value={firstLap?.tire_set_id || ''} onChange={e => {
+                                              if (firstLap) updateLapTime(firstLap.id, 'tire_set_id', e.target.value || null);
+                                            }}
+                                              className={s.pitStopSelect}
+                                              style={{ color: selected?.compound === 'slick' ? '#f87171' : selected?.compound === 'wet' ? '#60a5fa' : undefined }}>
+                                              <option value="">— no change —</option>
+                                              {carTireSets.map(ts => <option key={ts.id} value={ts.id}>Set {ts.set_number} ({ts.compound})</option>)}
+                                            </select>
+                                          );
+                                        })()}
+                                      </div>
+                                    </div>
                                   </div>
-                                );
-                              })()}
-                            </td>
-                            <td className="right">{fmt(lap.s1_seconds)}</td>
-                            <td className="right t-neutral">{fmtSpeed(lap.s1_speed_kmh)}</td>
-                            <td className="right">{fmt(lap.s2_seconds)}</td>
-                            <td className="right t-neutral">{fmtSpeed(lap.s2_speed_kmh)}</td>
-                            <td className="right">{fmt(lap.s3_seconds)}</td>
-                            <td className="right t-neutral">{fmtSpeed(lap.s3_speed_kmh)}</td>
-                            <td className={`right ${s.totalTime}`}>{fmt(calcTotal(lap.s1_seconds, lap.s2_seconds, lap.s3_seconds))}</td>
-                            <td className={s.commentCell}>
-                              {editingComment === lap.id ? (
-                                <div className={s.commentEdit}>
-                                  <input value={commentDraft} onChange={e => setCommentDraft(e.target.value)} autoFocus
-                                    onKeyDown={e => { if (e.key === 'Enter') updateLapComment(lap.id, commentDraft || null); else if (e.key === 'Escape') setEditingComment(null); }} />
-                                  <button onClick={() => updateLapComment(lap.id, commentDraft || null)}>✓</button>
+                                </td>
+                              </tr>
+                            )}
+                            <tr className={s.outingHeader}>
+                              <td colSpan={12}>
+                                <div className={s.outingHeaderContent}>
+                                  <div>
+                                    <span className={s.outingLabel}>Outing {outing.index}</span>
+                                    <span className={s.outingMeta}>
+                                      {outingLapCount} lap{outingLapCount !== 1 ? 's' : ''}
+                                      {hasPitOut && <span className={s.outingPitBadge}>PIT OUT</span>}
+                                      {hasPitIn && <span className={s.outingPitBadge}>PIT IN</span>}
+                                    </span>
+                                  </div>
+                                  {outing.index === 1 && (
+                                    <div className={s.pitStopControls}>
+                                      <div className={s.pitStopField}>
+                                        <label>Starting Fuel (L)</label>
+                                        <input type="number" value={startingFuel[carNumber] ?? ''}
+                                          onChange={e => { const v = parseFloat(e.target.value) || 0; setStartingFuel(prev => ({ ...prev, [carNumber]: v })); saveStartingFuel(carNumber, v); }}
+                                          placeholder="0" className={s.pitStopSelect} style={{ width: 80 }} />
+                                      </div>
+                                      <div className={s.pitStopField}>
+                                        <label>Starting Tyres</label>
+                                        {(() => {
+                                          const firstLap = outing.laps[0];
+                                          const selected = carTireSets.find(ts => ts.id === firstLap?.tire_set_id);
+                                          return (
+                                            <select value={firstLap?.tire_set_id || ''} onChange={e => {
+                                              if (firstLap) updateLapTime(firstLap.id, 'tire_set_id', e.target.value || null);
+                                            }}
+                                              className={s.pitStopSelect}
+                                              style={{ color: selected?.compound === 'slick' ? '#f87171' : selected?.compound === 'wet' ? '#60a5fa' : undefined }}>
+                                              <option value="">—</option>
+                                              {carTireSets.map(ts => <option key={ts.id} value={ts.id}>Set {ts.set_number} ({ts.compound})</option>)}
+                                            </select>
+                                          );
+                                        })()}
+                                      </div>
+                                    </div>
+                                  )}
                                 </div>
-                              ) : (
-                                <span onClick={() => { setEditingComment(lap.id); setCommentDraft(lap.comment || ''); }}
-                                  className={`${s.commentDisplay} ${lap.comment ? s.hasComment : ''}`}>
-                                  {lap.comment || '+ note'}
-                                </span>
-                              )}
-                            </td>
-                          </tr>
+                              </td>
+                            </tr>
+                            {outing.laps.map((lap, lapIdx) => {
+                              const isPitInLap = lap.pit_in_seconds != null;
+                              const isPitOutLap = lap.pit_out_seconds != null;
+                              const tireSet = carTireSets.find(ts => ts.id === lap.tire_set_id);
+                              return (
+                              <tr key={lap.id} className={`${s.newLap} ${isPitInLap ? s.pitInRow : ''} ${isPitOutLap ? s.pitOutRow : ''}`}>
+                                <td style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>
+                                  {lap.lap_number}
+                                  {isPitInLap && <span className={s.pitIndicator} title="Pit In">⬇</span>}
+                                  {isPitOutLap && <span className={s.pitIndicator} title="Pit Out">⬆</span>}
+                                </td>
+                                <td>
+                                  <select value={lap.driver_name || ''} onChange={e => updateLapTime(lap.id, 'driver_name', e.target.value || null)} className={s.inlineSelect}>
+                                    <option value="">—</option>
+                                    {drivers.map(d => <option key={d} value={d}>{d}</option>)}
+                                  </select>
+                                </td>
+                                <td>
+                                  {tireSet ? (
+                                    <span className={s.tireDisplay} style={{ color: tireSet.compound === 'slick' ? '#f87171' : tireSet.compound === 'wet' ? '#60a5fa' : undefined }}>
+                                      {tireSet.set_number} ({tireSet.compound})
+                                    </span>
+                                  ) : (
+                                    <span className={s.tireDisplay} style={{ color: 'var(--text-disabled)' }}>—</span>
+                                  )}
+                                </td>
+                                <td className="right">
+                                  {(() => {
+                                    const lapFuel = fuelData[carNumber]?.laps?.find((f: any) => f.lap_number === lap.lap_number);
+                                    const fuelInCar = lapFuel?.fuel_in_car ?? 0;
+                                    return <span className={fuelColor(fuelInCar)}>{fuelInCar.toFixed(1)}</span>;
+                                  })()}
+                                </td>
+                                <td className="right">{fmt(lap.s1_seconds)}</td>
+                                <td className="right t-neutral">{fmtSpeed(lap.s1_speed_kmh)}</td>
+                                <td className="right">{fmt(lap.s2_seconds)}</td>
+                                <td className="right t-neutral">{fmtSpeed(lap.s2_speed_kmh)}</td>
+                                <td className="right">{fmt(lap.s3_seconds)}</td>
+                                <td className="right t-neutral">{fmtSpeed(lap.s3_speed_kmh)}</td>
+                                <td className={`right ${s.totalTime}`}>{fmt(calcTotal(lap.s1_seconds, lap.s2_seconds, lap.s3_seconds))}</td>
+                                <td className={s.commentCell}>
+                                  {editingComment === lap.id ? (
+                                    <div className={s.commentEdit}>
+                                      <input value={commentDraft} onChange={e => setCommentDraft(e.target.value)} autoFocus
+                                        onKeyDown={e => { if (e.key === 'Enter') updateLapComment(lap.id, commentDraft || null); else if (e.key === 'Escape') setEditingComment(null); }} />
+                                      <button onClick={() => updateLapComment(lap.id, commentDraft || null)}>✓</button>
+                                    </div>
+                                  ) : (
+                                    <span onClick={() => { setEditingComment(lap.id); setCommentDraft(lap.comment || ''); }}
+                                      className={`${s.commentDisplay} ${lap.comment ? s.hasComment : ''}`}>
+                                      {lap.comment || '+ note'}
+                                    </span>
+                                  )}
+                                </td>
+                              </tr>
+                            );})}
+                          </React.Fragment>
                         );})}
                       </tbody>
                     </table>

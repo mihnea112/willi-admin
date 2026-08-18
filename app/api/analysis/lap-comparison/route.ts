@@ -24,8 +24,12 @@ interface ComparisonResult {
   fastest_lap: number | null;
   fastest_lap_time: number | null;
   average_lap_time: number | null;
+  average_lap_count: number; // Laps used in average (excluding >10% slower)
   lap_count: number; // Full laps only
   gap_to_310: number | null;
+  gap_s1_to_310: number | null;
+  gap_s2_to_310: number | null;
+  gap_s3_to_310: number | null;
   best_sector_1: number | null;
   best_sector_2: number | null;
   best_sector_3: number | null;
@@ -78,6 +82,11 @@ export async function GET(request: NextRequest) {
       return lapTime > 0 && (!min || lapTime < min) ? lapTime : min;
     }, null as number | null);
 
+    // Car 310 best sectors for per-sector gap
+    const car310BestS1 = Math.min(...car310FullLaps.map(l => l.s1_seconds || Infinity).filter(v => v !== Infinity));
+    const car310BestS2 = Math.min(...car310FullLaps.map(l => l.s2_seconds || Infinity).filter(v => v !== Infinity));
+    const car310BestS3 = Math.min(...car310FullLaps.map(l => l.s3_seconds || Infinity).filter(v => v !== Infinity));
+
     // Analyze each car
     for (const carNum of carArray) {
       const allLapsForCar = carData[carNum] || [];
@@ -107,8 +116,12 @@ export async function GET(request: NextRequest) {
           fastest_lap: null,
           fastest_lap_time: null,
           average_lap_time: null,
+          average_lap_count: 0,
           lap_count: 0,
           gap_to_310: null,
+          gap_s1_to_310: null,
+          gap_s2_to_310: null,
+          gap_s3_to_310: null,
           best_sector_1: null,
           best_sector_2: null,
           best_sector_3: null,
@@ -141,8 +154,11 @@ export async function GET(request: NextRequest) {
       const fastestLapNum = fastest?.lap_number || null;
       const fastestTime = fastest?.total || null;
 
-      const avgTime = fullLapsList.length > 0
-        ? fullLapsList.reduce((sum, lap) => sum + lap.total, 0) / fullLapsList.length
+      // Average: exclude laps >10% slower than fastest
+      const threshold = fastestTime ? fastestTime * 1.10 : Infinity;
+      const lapsForAvg = fullLapsList.filter(lap => lap.total <= threshold);
+      const avgTime = lapsForAvg.length > 0
+        ? lapsForAvg.reduce((sum, lap) => sum + lap.total, 0) / lapsForAvg.length
         : null;
 
       // Best sectors (only from full laps)
@@ -151,18 +167,25 @@ export async function GET(request: NextRequest) {
       const bestS3 = Math.min(...fullLaps.map(l => l.s3_seconds || l.pit_out_seconds || Infinity).filter(v => v !== Infinity));
       const bestSpeed = Math.max(...fullLaps.map(l => Math.max(l.s1_speed_kmh || 0, l.s2_speed_kmh || 0, l.s3_speed_kmh || 0)));
 
-      // Gap to car 310
+      // Gap to car 310 (overall + per sector)
       const gapTo310 = fastestTime && car310FastestLap
         ? fastestTime - car310FastestLap
         : null;
+      const gapS1 = (bestS1 !== Infinity && car310BestS1 !== Infinity) ? bestS1 - car310BestS1 : null;
+      const gapS2 = (bestS2 !== Infinity && car310BestS2 !== Infinity) ? bestS2 - car310BestS2 : null;
+      const gapS3 = (bestS3 !== Infinity && car310BestS3 !== Infinity) ? bestS3 - car310BestS3 : null;
 
       comparisons[carNum] = {
         car_number: carNum,
         fastest_lap: fastestLapNum,
         fastest_lap_time: fastestTime,
         average_lap_time: avgTime,
+        average_lap_count: lapsForAvg.length,
         lap_count: fullLapsList.length,
         gap_to_310: gapTo310,
+        gap_s1_to_310: gapS1,
+        gap_s2_to_310: gapS2,
+        gap_s3_to_310: gapS3,
         best_sector_1: bestS1 === Infinity ? null : bestS1,
         best_sector_2: bestS2 === Infinity ? null : bestS2,
         best_sector_3: bestS3 === Infinity ? null : bestS3,

@@ -10,6 +10,7 @@ interface Race {
   event_date: string;
   location: string;
   estimated_lap_time_seconds: number | null;
+  estimated_fuel_consumption_per_lap: number | null;
 }
 
 interface Session {
@@ -50,6 +51,7 @@ export default function EventSettingsPage() {
   // Lap time input as m:ss.sss
   const [lapMin, setLapMin] = useState('');
   const [lapSec, setLapSec] = useState('');
+  const [fuelPerLap, setFuelPerLap] = useState('');
 
   const fetchData = useCallback(async () => {
     try {
@@ -68,6 +70,9 @@ export default function EventSettingsPage() {
         const sec = (total % 60).toFixed(3);
         setLapMin(String(m));
         setLapSec(sec);
+      }
+      if (foundRace?.estimated_fuel_consumption_per_lap) {
+        setFuelPerLap(String(foundRace.estimated_fuel_consumption_per_lap));
       }
 
       const sessData = await sessionsRes.json();
@@ -107,6 +112,26 @@ export default function EventSettingsPage() {
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save lap time');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveFuelConsumption = async () => {
+    const value = parseFloat(fuelPerLap);
+    if (!value || value <= 0) { setError('Enter a valid fuel consumption'); return; }
+    setSaving(true);
+    try {
+      const res = await fetch('/api/races', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: raceId, estimated_fuel_consumption_per_lap: value }),
+      });
+      if (!res.ok) throw new Error('Failed to save');
+      setSuccess('Fuel consumption saved');
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save fuel consumption');
     } finally {
       setSaving(false);
     }
@@ -287,6 +312,31 @@ export default function EventSettingsPage() {
                 />
               </div>
               <button onClick={saveLapTime} disabled={saving} className="btn btn-primary btn-sm">
+                {saving ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Fuel consumption per lap */}
+        <div className={s.panel}>
+          <div className={s.panelHeader}>
+            <div>
+              <h2 className={s.panelTitle}>Fuel Consumption</h2>
+              <p className={s.panelSubtitle}>Estimated fuel burn per lap (L/lap) — used for fuel calculations across all sessions</p>
+            </div>
+          </div>
+          <div className={s.panelBody}>
+            <div className={s.lapTimeRow}>
+              <div className={s.lapTimeInput}>
+                <input
+                  type="number" min="0" step="0.01" placeholder="0.00"
+                  value={fuelPerLap} onChange={e => setFuelPerLap(e.target.value)}
+                  style={{ width: 120 }}
+                />
+                <span style={{ color: 'var(--text-tertiary)', fontSize: 'var(--text-sm)' }}>L/lap</span>
+              </div>
+              <button onClick={saveFuelConsumption} disabled={saving} className="btn btn-primary btn-sm">
                 {saving ? 'Saving...' : 'Save'}
               </button>
             </div>

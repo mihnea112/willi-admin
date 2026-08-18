@@ -108,6 +108,8 @@ async function parseTimingFile(
 
       const lapSectorMap = new Map<number, { [key: string]: { time: number; velocity: string; timestamp: string } }>();
       const lapDriverIndex = new Map<number, number>();
+      // Collect PI/PO events with LP=0 to assign to correct laps afterwards
+      const pitEventsLp0: { station: string; time: number; velocity: string; timestamp: string }[] = [];
 
       carPasses.forEach((pass: any) => {
         const lapNumber = parseInt(pass.LP?.[0] || '0');
@@ -117,7 +119,18 @@ async function parseTimingFile(
         const timestamp = pass.DT?.[0] || '';
         const driverIndex = parseInt(pass.DR?.[0] || '0');
 
-        if (lapNumber === 0) return;
+        // Log all PI/PO events regardless of lap number
+        if (station === 'PI' || station === 'PO') {
+          console.log(`[PIT] Car ${carNumber}: ${station} LP=${lapNumber} IT=${sectorTime} DT=${timestamp}`);
+        }
+
+        // For LP=0: save PI/PO events separately, skip everything else
+        if (lapNumber === 0) {
+          if ((station === 'PI' || station === 'PO') && timestamp) {
+            pitEventsLp0.push({ station, time: sectorTime, velocity, timestamp });
+          }
+          return;
+        }
         if (driverIndex > 0) lapDriverIndex.set(lapNumber, driverIndex);
         if (station === 'S2') return;
 
@@ -127,12 +140,69 @@ async function parseTimingFile(
         }
       });
 
+      // Assign LP=0 PI/PO events to the correct laps by matching timestamps
+      if (pitEventsLp0.length > 0) {
+        // Build a sorted list of lap numbers with their timestamps for matching
+        const lapTimestamps: { lapNumber: number; timestamp: string }[] = [];
+        for (const [lapNumber, sectorData] of lapSectorMap) {
+          // Use the latest timestamp from this lap's sectors
+          const ts = sectorData['F']?.timestamp || sectorData['I3']?.timestamp || sectorData['I2']?.timestamp || sectorData['I1']?.timestamp || '';
+          if (ts) lapTimestamps.push({ lapNumber, timestamp: ts });
+        }
+        lapTimestamps.sort((a, b) => a.lapNumber - b.lapNumber);
+
+        for (const pitEvent of pitEventsLp0) {
+          if (pitEvent.station === 'PI') {
+            // PI: assign to the last lap whose finish timestamp is <= the PI timestamp
+            // (the car pits at the end of this lap)
+            let bestLap = lapTimestamps.length > 0 ? lapTimestamps[lapTimestamps.length - 1].lapNumber : null;
+            for (let i = lapTimestamps.length - 1; i >= 0; i--) {
+              if (lapTimestamps[i].timestamp <= pitEvent.timestamp) {
+                bestLap = lapTimestamps[i].lapNumber;
+                break;
+              }
+            }
+            if (bestLap !== null) {
+              if (!lapSectorMap.has(bestLap)) lapSectorMap.set(bestLap, {});
+              lapSectorMap.get(bestLap)!['PI'] = pitEvent;
+            }
+          } else if (pitEvent.station === 'PO') {
+            // PO: assign to the first lap whose start timestamp is >= the PO timestamp
+            // (the car exits pits at the start of this lap)
+            let bestLap: number | null = null;
+            for (const lt of lapTimestamps) {
+              const lapStartTs = lapSectorMap.get(lt.lapNumber)?.['I1']?.timestamp || '';
+              if (lapStartTs && lapStartTs >= pitEvent.timestamp) {
+                bestLap = lt.lapNumber;
+                break;
+              }
+            }
+            // Fallback: if no lap starts after PO, find first lap after the PI that preceded this PO
+            if (bestLap === null) {
+              for (const lt of lapTimestamps) {
+                if (lt.timestamp >= pitEvent.timestamp) {
+                  bestLap = lt.lapNumber;
+                  break;
+                }
+              }
+            }
+            if (bestLap !== null) {
+              if (!lapSectorMap.has(bestLap)) lapSectorMap.set(bestLap, {});
+              lapSectorMap.get(bestLap)!['PO'] = pitEvent;
+            }
+          }
+        }
+      }
+
       for (const [lapNumber, sectorData] of lapSectorMap) {
         const s1Time = sectorData['I1']?.time || sectorData['PI']?.time || 0;
         const s2Time = sectorData['I2']?.time || 0;
         const s3Time = sectorData['I3']?.time || sectorData['F']?.time || sectorData['PO']?.time || 0;
         const pitInTime = sectorData['PI']?.time || 0;
         const pitOutTime = sectorData['PO']?.time || 0;
+        // PI/PO may have no IT value but still have a timestamp — detect by presence
+        const hasPitIn = !!sectorData['PI'];
+        const hasPitOut = !!sectorData['PO'];
         const totalTime = s1Time + s2Time + s3Time;
 
         const hasS1 = !!(sectorData['I1'] || sectorData['PI']);
@@ -171,8 +241,8 @@ async function parseTimingFile(
             s1_timestamp: sectorData['I1']?.timestamp || null,
             s2_timestamp: sectorData['I2']?.timestamp || null,
             s3_timestamp: sectorData['I3']?.timestamp || sectorData['F']?.timestamp || null,
-            pit_in_seconds: pitInTime > 0 ? msToSeconds(pitInTime) : null,
-            pit_out_seconds: pitOutTime > 0 ? msToSeconds(pitOutTime) : null,
+            pit_in_seconds: pitInTime > 0 ? msToSeconds(pitInTime) : hasPitIn ? 0 : null,
+            pit_out_seconds: pitOutTime > 0 ? msToSeconds(pitOutTime) : hasPitOut ? 0 : null,
             is_full_lap: isFullLap,
             import_file_name: fileName,
             driver_name: existing?.driver_name || resolvedDriverName || null,
