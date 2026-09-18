@@ -231,14 +231,15 @@ export default function EventSettingsPage() {
   const formatScheduledTime = (iso: string | null) => {
     if (!iso) return '';
     try {
-      const d = new Date(iso);
+      const stripped = iso.replace(/([+-]\d{2}(:\d{2})?|Z)$/, '');
+      const d = new Date(stripped);
       return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
     } catch { return ''; }
   };
 
   const formatScheduledDate = (iso: string | null) => {
     if (!iso) return '';
-    try { return iso.split('T')[0]; } catch { return ''; }
+    try { return iso.split(/[T ]/)[0]; } catch { return ''; }
   };
 
   const sessionTypeTag = (type: string) => {
@@ -451,12 +452,13 @@ export default function EventSettingsPage() {
                   const delay = sess.delay_minutes || 0;
                   let effectiveStart = '';
                   let effectiveEnd = '';
+                  const stripTz = (s: string) => s.replace(/([+-]\d{2}(:\d{2})?|Z)$/, '');
                   if (sess.scheduled_start) {
-                    const d = new Date(new Date(sess.scheduled_start).getTime() + delay * 60000);
+                    const d = new Date(new Date(stripTz(sess.scheduled_start)).getTime() + delay * 60000);
                     effectiveStart = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
                   }
                   if (sess.scheduled_end) {
-                    const d = new Date(new Date(sess.scheduled_end).getTime() + delay * 60000);
+                    const d = new Date(new Date(stripTz(sess.scheduled_end)).getTime() + delay * 60000);
                     effectiveEnd = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
                   }
 

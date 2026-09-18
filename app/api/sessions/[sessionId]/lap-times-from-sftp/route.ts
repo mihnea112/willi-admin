@@ -251,6 +251,36 @@ async function parseTimingFile(
       }
     }
 
+    // Propagate tire_set_id: new laps inherit from the previous lap in the same outing
+    if (collectedLaps.length > 0 && existingLapMap) {
+      const lapsByCarSorted = new Map<string, typeof collectedLaps>();
+      for (const lap of collectedLaps) {
+        if (!lapsByCarSorted.has(lap.car_number)) lapsByCarSorted.set(lap.car_number, []);
+        lapsByCarSorted.get(lap.car_number)!.push(lap);
+      }
+      for (const [carNumber, carLaps] of lapsByCarSorted) {
+        carLaps.sort((a, b) => a.lap_number - b.lap_number);
+        for (const lap of carLaps) {
+          const key = `${sessionId}|${carNumber}|${lap.lap_number}`;
+          const existing = existingLapMap.get(key);
+          if (existing?.tire_set_id) {
+            lap.tire_set_id = existing.tire_set_id;
+            continue;
+          }
+          // Don't inherit across pit-out (new outing)
+          if (lap.pit_out_seconds != null) continue;
+          // Look for tire_set_id from previous lap
+          const prevKey = `${sessionId}|${carNumber}|${lap.lap_number - 1}`;
+          const prevExisting = existingLapMap.get(prevKey);
+          const prevInBatch = carLaps.find(l => l.lap_number === lap.lap_number - 1);
+          const prevTire = prevExisting?.tire_set_id || prevInBatch?.tire_set_id || null;
+          if (prevTire) {
+            lap.tire_set_id = prevTire;
+          }
+        }
+      }
+    }
+
     // Single bulk upsert for all laps in this file
     let lapsAdded = 0;
     if (collectedLaps.length > 0) {
@@ -423,7 +453,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         // Fetch existing laps once for the entire sync
         const { data: existingLaps } = await supabase
           .from('lap_times')
-          .select('session_id, car_number, lap_number, driver_name, tire_set_id, comment')
+          .select('session_id, car_number, lap_number, driver_name, tire_set_id, comment, pit_out_seconds')
           .eq('session_id', sessionId);
         const existingLapMap = new Map<string, any>();
         existingLaps?.forEach((lap: any) => {

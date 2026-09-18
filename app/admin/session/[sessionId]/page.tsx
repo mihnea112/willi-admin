@@ -486,11 +486,16 @@ export default function SessionDetailsPage() {
   useEffect(() => {
     if (!sessionSchedule.scheduled_end) { setCountdown(null); return; }
 
+    const parseAsLocal = (iso: string) => {
+      const stripped = iso.replace(/([+-]\d{2}(:\d{2})?|Z)$/, '');
+      return new Date(stripped).getTime();
+    };
+
     const tick = () => {
       const now = Date.now();
       const delay = (sessionSchedule.delay_minutes || 0) * 60000;
-      const start = sessionSchedule.scheduled_start ? new Date(sessionSchedule.scheduled_start).getTime() + delay : null;
-      const end = new Date(sessionSchedule.scheduled_end!).getTime() + delay + (redFlagPauseSeconds * 1000);
+      const start = sessionSchedule.scheduled_start ? parseAsLocal(sessionSchedule.scheduled_start) + delay : null;
+      const end = parseAsLocal(sessionSchedule.scheduled_end!) + delay + (redFlagPauseSeconds * 1000);
 
       let status: 'before' | 'live' | 'ended' | 'red-flag';
       let remaining: number;
