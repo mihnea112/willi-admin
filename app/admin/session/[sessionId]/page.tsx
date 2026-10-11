@@ -427,27 +427,26 @@ export default function SessionDetailsPage() {
 
   useEffect(() => {
     if (!isPolling || isSyncing) return;
-    const interval = setInterval(() => { startSSESync(syncModeRef.current); }, 15000);
+    const interval = setInterval(() => { startSSESync(syncModeRef.current); fetchRaceControlMessages(); }, 15000);
     return () => clearInterval(interval);
-  }, [isPolling, isSyncing, startSSESync]);
+  }, [isPolling, isSyncing, startSSESync, fetchRaceControlMessages]);
 
   useEffect(() => {
     if (newLapsCount > 0) { const timer = setTimeout(() => setNewLapsCount(0), 3000); return () => clearTimeout(timer); }
   }, [newLapsCount]);
 
   // Countdown timer tick
-  // For qualifying sessions, red flags pause the timer
-  const isQualifying = /qual/i.test(sessionName);
+  // Red flags pause the timer for timed sessions (practice, qualifying)
+  const isTimedSession = /qual|practice|free/i.test(sessionName);
 
-  // Compute total red-flag-stopped seconds from race control messages (for qualifying)
-  const redFlagPauseSeconds = React.useMemo(() => {
-    if (!isQualifying) return 0;
-    // Find pairs of red flag → green/chequered flag to compute paused durations
+  // Parse red flag data from race control messages
+  const redFlagData = React.useMemo(() => {
+    if (!isTimedSession) return { completedPauseMs: 0, activeRedStartMs: null as number | null, isRedFlagged: false };
     const flagMsgs = raceControlMessages
       .filter(m => m.message_type === 'flag')
       .sort((a, b) => (a.timestamp || '').localeCompare(b.timestamp || ''));
 
-    let totalPauseMs = 0;
+    let completedPauseMs = 0;
     let redStart: number | null = null;
 
     for (const msg of flagMsgs) {
@@ -459,29 +458,15 @@ export default function SessionDetailsPage() {
       if (isRed && redStart === null) {
         redStart = ts;
       } else if (isResume && redStart !== null) {
-        totalPauseMs += ts - redStart;
+        completedPauseMs += ts - redStart;
         redStart = null;
       }
     }
 
-    // If still red-flagged (no resume), pause from red start to now
-    if (redStart !== null) {
-      totalPauseMs += Date.now() - redStart;
-    }
+    return { completedPauseMs, activeRedStartMs: redStart, isRedFlagged: redStart !== null };
+  }, [isTimedSession, raceControlMessages]);
 
-    return Math.floor(totalPauseMs / 1000);
-  }, [isQualifying, raceControlMessages]);
-
-  // Is the session currently red-flagged?
-  const isCurrentlyRedFlagged = React.useMemo(() => {
-    if (!isQualifying) return false;
-    const flagMsgs = raceControlMessages
-      .filter(m => m.message_type === 'flag')
-      .sort((a, b) => (a.timestamp || '').localeCompare(b.timestamp || ''));
-    if (flagMsgs.length === 0) return false;
-    const lastFlag = flagMsgs[flagMsgs.length - 1];
-    return /^red/i.test(lastFlag.message);
-  }, [isQualifying, raceControlMessages]);
+  const isCurrentlyRedFlagged = redFlagData.isRedFlagged;
 
   useEffect(() => {
     if (!sessionSchedule.scheduled_end) { setCountdown(null); return; }
@@ -495,7 +480,8 @@ export default function SessionDetailsPage() {
       const now = Date.now();
       const delay = (sessionSchedule.delay_minutes || 0) * 60000;
       const start = sessionSchedule.scheduled_start ? parseAsLocal(sessionSchedule.scheduled_start) + delay : null;
-      const end = parseAsLocal(sessionSchedule.scheduled_end!) + delay + (redFlagPauseSeconds * 1000);
+      const livePauseMs = redFlagData.completedPauseMs + (redFlagData.activeRedStartMs ? now - redFlagData.activeRedStartMs : 0);
+      const end = parseAsLocal(sessionSchedule.scheduled_end!) + delay + livePauseMs;
 
       let status: 'before' | 'live' | 'ended' | 'red-flag';
       let remaining: number;
@@ -522,7 +508,7 @@ export default function SessionDetailsPage() {
     tick();
     const interval = setInterval(tick, 1000);
     return () => clearInterval(interval);
-  }, [sessionSchedule, redFlagPauseSeconds, isCurrentlyRedFlagged]);
+  }, [sessionSchedule, redFlagData, isCurrentlyRedFlagged]);
 
   // ---- Formatters ----
   const fmt = (seconds?: number | null) => {
@@ -599,6 +585,12 @@ export default function SessionDetailsPage() {
           <span className="topbar-user" style={{ fontSize: 'var(--text-xs)' }}>
             {isMounted ? lastUpdated.toLocaleTimeString() : '...'}
           </span>
+          <button onClick={() => router.push(`/admin/session/${sessionId}/track-map`)} className="btn btn-sm">
+            Track Map
+          </button>
+          <button onClick={() => router.push(`/admin/session/${sessionId}/track-gap`)} className="btn btn-sm">
+            Track Gap
+          </button>
           <button onClick={() => router.push(`/admin/session/${sessionId}/analysis`)} className="btn btn-primary btn-sm">
             Analysis
           </button>

@@ -1,0 +1,179 @@
+.shell {
+  min-height: 100vh;
+  background: var(--bg-root);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-6);
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+
+.controlGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.controlLabel {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.controlSelect {
+  background: var(--bg-raised);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  padding: var(--space-1) var(--space-2);
+  cursor: pointer;
+}
+
+.controlSelect:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.controlToggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.gapContainer {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-8);
+  gap: var(--space-8);
+}
+
+.gapCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-8);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  min-width: 200px;
+  transition: border-color 0.2s;
+}
+
+.gapCard.center {
+  min-width: 280px;
+  padding: var(--space-8) var(--space-10);
+  border-color: var(--accent);
+  background: var(--bg-raised);
+  box-shadow: 0 0 24px rgba(0, 160, 240, 0.08);
+}
+
+.gapCard.ahead { border-color: var(--flag-green); }
+.gapCard.behind { border-color: var(--timing-slower); }
+.gapCard.empty { opacity: 0.3; border-style: dashed; }
+
+.gapDirection {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-weight: 600;
+}
+
+.gapDirection.ahead { color: var(--flag-green); }
+.gapDirection.behind { color: var(--timing-slower); }
+.gapDirection.ref { color: var(--accent); }
+
+.carNumber {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xl);
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.center .carNumber { font-size: 3rem; }
+
+.carName {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  text-align: center;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.carClass {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  background: var(--bg-active);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+}
+
+.gapTime {
+  font-family: var(--font-mono);
+  font-size: var(--text-xl);
+  font-weight: 700;
+  margin-top: var(--space-2);
+}
+
+.gapTime.ahead { color: var(--flag-green); }
+.gapTime.behind { color: var(--timing-slower); }
+
+.gapLabel {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+.carMeta {
+  display: flex;
+  gap: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+}
+
+.connector {
+  display: flex;
+  align-items: center;
+  color: var(--text-disabled);
+  font-size: var(--text-2xl);
+}
+
+.emptyState {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-tertiary);
+  font-size: var(--text-md);
+}
+
+.carPosition {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+}
+
+.center .carPosition {
+  font-size: var(--text-sm);
+  color: var(--accent);
+}

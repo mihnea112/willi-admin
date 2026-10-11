@@ -1,0 +1,182 @@
+.shell {
+  height: 100vh;
+  background: var(--bg-root);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.mapContainer {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+}
+
+.mapContainer :global(.leaflet-container) {
+  width: 100%;
+  height: 100%;
+}
+
+.sidebar {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  z-index: 1000;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  width: 340px;
+  max-height: calc(100vh - 180px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebarHeader {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  background: var(--bg-surface);
+  z-index: 1;
+}
+
+.sidebarTitle { font-size: var(--text-sm); font-weight: 600; }
+.carList { padding: var(--space-2); }
+
+.carItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+
+.carItem:hover { background: var(--bg-hover); }
+.carItem.highlighted { background: var(--accent-muted); }
+
+.carNum {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: var(--text-md);
+  color: var(--accent);
+  min-width: 36px;
+}
+
+.carDriver {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.carLap {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+.legend {
+  position: absolute;
+  bottom: var(--space-3);
+  left: var(--space-3);
+  z-index: 1000;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+/* Ribbon */
+.ribbon {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-6);
+  background: var(--bg-raised);
+  border-bottom: 1px solid var(--border-subtle);
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.ribbonGroup { display: flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
+
+.ribbonLabel {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.ribbonSelect {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.ribbonSelect:focus { outline: none; border-color: var(--accent); }
+
+.ribbonCheck {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.ribbonCheck input { accent-color: var(--accent); }
+
+.ribbonToggle {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ribbonToggle input { opacity: 0; width: 0; height: 0; position: absolute; }
+
+.ribbonToggleSlider {
+  position: absolute;
+  inset: 0;
+  background: var(--bg-active);
+  border-radius: 8px;
+  transition: background 0.2s;
+}
+
+.ribbonToggleSlider::before {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  left: 2px;
+  top: 2px;
+  background: var(--text-secondary);
+  border-radius: 50%;
+  transition: transform 0.2s, background 0.2s;
+}
+
+.ribbonToggle input:checked + .ribbonToggleSlider { background: var(--accent-muted); }
+.ribbonToggle input:checked + .ribbonToggleSlider::before { transform: translateX(12px); background: var(--accent); }
+
+.ribbonDivider { width: 1px; height: 20px; background: var(--border-subtle); flex-shrink: 0; }
+.ribbonSlider { width: 60px; accent-color: var(--accent); cursor: pointer; }

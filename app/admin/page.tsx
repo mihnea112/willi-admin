@@ -268,6 +268,15 @@ export default function AdminPage() {
               {tab === 'races' ? 'Events' : tab === 'cars' ? 'Garage' : 'Tyres'}
             </button>
           ))}
+          <button onClick={() => router.push('/admin/wige-timing')}>
+            Live Timing
+          </button>
+          <button onClick={() => router.push('/admin/wige-map')}>
+            Track Map
+          </button>
+          <button onClick={() => router.push('/admin/strategy')}>
+            Strategy
+          </button>
         </div>
         <div className="topbar-right">
           <span className="topbar-user">{user?.email}</span>
